@@ -20,6 +20,7 @@ performance interface, not a retro or nostalgia act.
 ├── about.html                "Just:DJ" — story, turntables, music, broadcast, approach
 ├── shows.html                Next live, recent shows, formats
 ├── contact.html              Booking / contact page
+├── bpm.html                  Vinyl BPM detector (private tool, not in the nav)
 ├── privacy.html               Privacy statement placeholder
 ├── accessibility.html         Accessibility statement
 ├── robots.txt
@@ -40,6 +41,21 @@ performance interface, not a retro or nostalgia act.
 Every page repeats the same header/nav/footer markup — there is no shared
 templating layer, by design, so the site stays a flat, dependency-free
 static build. Keep the header/nav/footer in sync across pages when editing.
+
+---
+
+## Vinyl BPM tool
+
+`bpm.html` listens through the microphone and shows a record's BPM. It is not
+linked from the site and is marked `noindex`, but anyone with the address can
+open it. Browsers only allow the microphone over `https` or on `localhost`.
+
+- `js/bpm-engine.js`: tempo detection, no browser APIs
+- `js/bpm.js`, `js/bpm-worklet.js`: microphone, display and saved list
+- `css/bpm.css`: styles for this page only
+- `node tests/bpm-engine.test.js`: accuracy tests on synthesised drum patterns
+
+The saved list lives in the browser's local storage, on that device only.
 
 ---
 
