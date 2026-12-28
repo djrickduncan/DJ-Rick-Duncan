@@ -57,6 +57,8 @@ open it. Browsers only allow the microphone over `https` or on `localhost`.
 
 The saved list lives in the browser's local storage, on that device only.
 
+The same page is also packaged as a phone app: see `bpm-app/README.md`.
+
 ---
 
 ## Main design decisions

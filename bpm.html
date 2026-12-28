@@ -112,8 +112,12 @@
         </div>
         <ul id="list"></ul>
         <p class="muted" id="empty"></p>
-        <button type="button" id="csv" disabled>Download as spreadsheet (CSV)</button>
-        <p class="muted" style="margin-top:var(--space-2)">The list is kept in this browser only. Download a copy now and then as a backup.</p>
+        <div class="row">
+          <button type="button" id="csv" disabled>Download list (CSV)</button>
+          <button type="button" id="import">Load a saved list</button>
+        </div>
+        <input type="file" id="import-file" accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden />
+        <p class="muted" style="margin-top:var(--space-2)">The list is kept on this device only. Save a copy now and then as a backup. It opens in any spreadsheet.</p>
       </section>
     </div>
     <noscript><p class="container">This tool needs JavaScript.</p></noscript>

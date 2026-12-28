@@ -2,6 +2,11 @@
 [hidden] { display: none !important; }
 .bpm-page { padding: calc(var(--header-h) + var(--space-3)) 0 var(--space-5); }
 .bpm-page h1 { font-size: var(--step-2); }
+/* Phone app: no website header, but allow for the status and gesture bars. */
+.is-app .bpm-page {
+  padding-top: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--space-2));
+  padding-bottom: calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--space-4));
+}
 .bpm-layout { display: grid; gap: var(--space-4); }
 .bpm-layout > * { min-width: 0; }
 

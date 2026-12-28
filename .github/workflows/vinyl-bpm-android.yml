@@ -1,0 +1,131 @@
+name: Build Vinyl BPM Android app
+
+on:
+  push:
+    paths:
+      - 'bpm-app/**'
+      - 'bpm.html'
+      - 'css/style.css'
+      - 'css/bpm.css'
+      - 'js/bpm*.js'
+      - 'tests/bpm-engine.test.js'
+      - '.github/workflows/vinyl-bpm-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vinyl-bpm-android
+  cancel-in-progress: true
+
+jobs:
+  accuracy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: node tests/bpm-engine.test.js
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bpm-app/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Copy the web page into the Android project
+        working-directory: bpm-app
+        run: npm ci && npm run build && npx cap sync android
+
+      - name: Use private signing key if configured
+        env:
+          KEYSTORE_B64: ${{ secrets.VINYLBPM_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/vinylbpm.keystore"
+            echo "VINYLBPM_KEYSTORE=$RUNNER_TEMP/vinylbpm.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing key configured. This build cannot update an installed copy."
+          fi
+
+      - name: Build APK
+        working-directory: bpm-app/android
+        env:
+          VINYLBPM_KEYSTORE_PASSWORD: ${{ secrets.VINYLBPM_KEYSTORE_PASSWORD }}
+          VINYLBPM_KEY_ALIAS: ${{ secrets.VINYLBPM_KEY_ALIAS }}
+          VINYLBPM_KEY_PASSWORD: ${{ secrets.VINYLBPM_KEY_PASSWORD }}
+          VINYLBPM_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/VinylBPM.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VinylBPM-apk
+          path: VinylBPM.apk
+
+  try-it:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: VinylBPM-apk
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and use the app on an emulated phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 bpm-app/scripts/smoke-test.py VinylBPM.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: smoke-*.png
+          if-no-files-found: ignore
+
+  publish:
+    needs: [accuracy, try-it]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VinylBPM-apk
+      - name: Put the APK on the release page
+        run: |
+          notes="Open this page on your Android phone, tap **VinylBPM.apk** to download it, then open it to install. Build ${{ github.run_number }}, from ${GITHUB_SHA::7}."
+          if gh release view vinyl-bpm-android >/dev/null 2>&1; then
+            gh release edit vinyl-bpm-android --notes "$notes"
+          else
+            gh release create vinyl-bpm-android --target "$GITHUB_SHA" --latest=false \
+              --title "Vinyl BPM Android app" --notes "$notes"
+          fi
+          gh release upload vinyl-bpm-android VinylBPM.apk --clobber

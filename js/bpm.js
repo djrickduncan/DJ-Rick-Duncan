@@ -17,9 +17,13 @@
     artist: $("artist"), title: $("title"), save: $("save"), cancel: $("cancel"),
     bpmField: $("bpm-field"), recordBpm: $("record-bpm"),
     list: $("list"), empty: $("empty"), search: $("search"), sort: $("sort"),
-    count: $("count"), csv: $("csv"), notice: $("notice"), noticeText: $("notice-text"),
+    count: $("count"), csv: $("csv"), importButton: $("import"), importFile: $("import-file"), notice: $("notice"), noticeText: $("notice-text"),
     undo: $("undo")
   };
+
+  /* Set when running as the phone app (see bpm-app/), not on the website. */
+  var native = window.Capacitor && window.Capacitor.isNativePlatform() ? window.Capacitor.Plugins : null;
+  if (native) els.csv.textContent = "Share list (CSV)";
 
   /* ---------- Listening ---------- */
   var session = null; // { ctx, stream, engine, node, lock }
@@ -94,6 +98,9 @@
   function micError(error) {
     var name = error && error.name;
     if (name === "NotAllowedError" || name === "SecurityError") {
+      if (native) {
+        return "The microphone is blocked. Allow it for Vinyl BPM in your phone's app settings, then try again.";
+      }
       return "The microphone is blocked. Allow it for this site in your browser settings, then try again.";
     }
     if (name === "NotFoundError") return "No microphone was found on this device.";
@@ -102,6 +109,10 @@
   }
 
   function keepAwake() {
+    if (native) {
+      native.KeepAwake.keepAwake().catch(function () {});
+      return;
+    }
     if (!session || !navigator.wakeLock || document.visibilityState !== "visible") return;
     var owner = session;
     navigator.wakeLock.request("screen").then(
@@ -121,7 +132,7 @@
     }
     starting = true;
     els.listen.disabled = true;
-    setStatus("Allow the microphone when your browser asks.");
+    setStatus(native ? "Allow the microphone when asked." : "Allow the microphone when your browser asks.");
     var ctx = new AudioCtx(); // created inside the click, as iPhones require
     var stream = null;
     try {
@@ -178,6 +189,7 @@
     old.stream.getTracks().forEach(function (t) { t.stop(); });
     old.ctx.close();
     if (old.lock) old.lock.release();
+    if (native) native.KeepAwake.allowSleep().catch(function () {});
     els.tool.classList.remove("is-listening");
     els.level.style.transform = "scaleX(0)";
     els.listen.textContent = "Start listening";
@@ -191,6 +203,10 @@
     else start();
   });
   document.addEventListener("visibilitychange", function () {
+    if (native && session && document.visibilityState === "hidden") {
+      stop("Stopped because you left the app. Start again when you are ready.");
+      return;
+    }
     if (!session || document.visibilityState !== "visible") return;
     if (session.ctx.state !== "running") session.ctx.resume();
     keepAwake();
@@ -404,11 +420,90 @@
         return [r.artist, r.title, r.bpm.toFixed(1), r.added.slice(0, 10)];
       }));
     var text = "\ufeff" + rows.map(function (row) { return row.map(cell).join(","); }).join("\r\n");
+    if (native) {
+      shareCsv(text);
+      return;
+    }
     var link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
     link.download = "vinyl-bpm.csv";
     link.click();
     setTimeout(function () { URL.revokeObjectURL(link.href); }, 10000);
+  });
+
+  /* Apps cannot download files, so offer the phone's share sheet instead. */
+  async function shareCsv(text) {
+    try {
+      var file = await native.Filesystem.writeFile({
+        path: "vinyl-bpm.csv", data: text, directory: "CACHE", encoding: "utf8"
+      });
+      await native.Share.share({ title: "Vinyl BPM list", files: [file.uri] });
+    } catch (error) {
+      if (!/cancel/i.test(error && error.message)) notify("The list could not be shared. Try again.");
+    }
+  }
+
+  function parseCsv(text) {
+    var rows = [[]];
+    var cell = "";
+    var quoted = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (quoted) {
+        if (c !== '"') cell += c;
+        else if (text[i + 1] === '"') { cell += '"'; i++; }
+        else quoted = false;
+      } else if (c === '"') quoted = true;
+      else if (c === "," || c === "\n") {
+        rows[rows.length - 1].push(cell);
+        cell = "";
+        if (c === "\n") rows.push([]);
+      } else if (c !== "\r") cell += c;
+    }
+    rows[rows.length - 1].push(cell);
+    return rows;
+  }
+
+  function importRecords(text) {
+    var rows = parseCsv(text.replace(/^\ufeff/, ""));
+    var heads = rows.shift().map(function (h) { return h.trim().toLowerCase(); });
+    var col = { artist: heads.indexOf("artist"), title: heads.indexOf("title"), bpm: heads.indexOf("bpm"), added: heads.indexOf("added") };
+    if (col.bpm < 0 || (col.artist < 0 && col.title < 0)) {
+      notify("That file is not a Vinyl BPM list. Choose a CSV with Artist, Title and BPM columns.");
+      return;
+    }
+    var key = function (r) { return JSON.stringify([r.artist.toLowerCase(), r.title.toLowerCase(), r.bpm]); };
+    var known = new Set(records.map(key));
+    var added = 0;
+    rows.forEach(function (row) {
+      var get = function (name) {
+        return (row[col[name]] || "").trim().replace(/^'(?=[=+\-@])/, "");
+      };
+      var date = new Date(get("added"));
+      var record = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+        artist: get("artist"), title: get("title"), bpm: Math.round(Number(get("bpm")) * 10) / 10,
+        added: (isNaN(date) ? new Date() : date).toISOString()
+      };
+      if (!(record.bpm > 0) || (!record.artist && !record.title) || known.has(key(record))) return;
+      known.add(key(record));
+      records.push(record);
+      added++;
+    });
+    var ok = persist();
+    notify(!ok ? "This device is blocking storage, so the list could not be kept."
+      : added ? "Added " + added + (added === 1 ? " record." : " records.")
+      : "Nothing new in that file. Your list already has those records.");
+    renderList();
+  }
+
+  els.importButton.addEventListener("click", function () { els.importFile.click(); });
+  els.importFile.addEventListener("change", function () {
+    var file = els.importFile.files[0];
+    if (!file) return;
+    file.text().then(importRecords, function () {
+      notify("That file could not be read. Try again.");
+    }).then(function () { els.importFile.value = ""; });
   });
 
   records = load();
