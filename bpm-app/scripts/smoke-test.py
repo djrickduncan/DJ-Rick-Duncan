@@ -65,8 +65,33 @@ tap(start)
 tap(wait_for(r"(?i)^while using the app$"))
 wait_for(r"^Listening|^No clear beat|^Nearly there|^Got it")
 shot("smoke-listening.png")
+
+
+def app_state():
+    """What Android itself says: is the app stopped, and is anything recording?"""
+    activity = adb("shell", "dumpsys", "activity", "activities").decode("utf8", "replace")
+    resumed = re.findall(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*", activity)
+    in_front = any("com.justdj.vinylbpm" in line for line in resumed)
+    ops = adb("shell", "cmd", "appops", "get", "com.justdj.vinylbpm", "RECORD_AUDIO").decode("utf8", "replace")
+    return in_front, "running" in ops, ops.strip()
+
+
+in_front, recording, ops = app_state()
+print(f"listening: in front {in_front}, recording {recording} ({ops})", flush=True)
 adb("shell", "input", "keyevent", "KEYCODE_HOME")
-time.sleep(2)
+left = time.time()
+while app_state()[0]:
+    if time.time() - left > 60:
+        sys.exit("The app never left the screen")
+    time.sleep(1)
+print(f"left the app after {time.time() - left:.0f}s", flush=True)
+left = time.time()
+while app_state()[1]:
+    if time.time() - left > 30:
+        sys.exit("The microphone is still on 30 seconds after leaving the app")
+    time.sleep(1)
+print(f"microphone off: {app_state()[2]}", flush=True)
+time.sleep(5)
 adb("shell", "am", "start", "-W", "-n", "com.justdj.vinylbpm/.MainActivity")
 wait_for(r"^Stopped because you left the app")
 print("Smoke test passed")
