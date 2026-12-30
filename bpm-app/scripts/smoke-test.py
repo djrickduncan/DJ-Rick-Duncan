@@ -22,6 +22,7 @@ def nodes():
 
 
 def wait_for(pattern, seconds=60):
+    print("waiting for", pattern, flush=True)
     seen = []
     end = time.time() + seconds
     while time.time() < end:
@@ -32,6 +33,8 @@ def wait_for(pattern, seconds=60):
                 print("saw:", label)
                 return n
         seen = [n.get("text") for n in found if n.get("text")] or seen
+        if not found and adb("get-state", check=False).strip() != b"device":
+            sys.exit(f"The emulated phone itself stopped while waiting for {pattern!r}")
         time.sleep(1)
     shot("smoke-failed.png")
     print(adb("logcat", "-d", "-t", "150", check=False).decode("utf8", "replace"))
@@ -45,10 +48,11 @@ def tap(node):
 
 def shot(name):
     with open(name, "wb") as f:
-        f.write(adb("exec-out", "screencap", "-p"))
+        f.write(adb("exec-out", "screencap", "-p", check=False))
 
 
 adb("install", "-r", sys.argv[1])
+print("installed", flush=True)
 adb("shell", "am", "start", "-W", "-n", "com.justdj.vinylbpm/.MainActivity")
 start = wait_for(r"^Start listening$", 120)
 top = int(re.findall(r"\d+", wait_for(r"^Vinyl BPM$")["bounds"])[1])
