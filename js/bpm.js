@@ -66,9 +66,9 @@
     setText(els.bpm, reading ? (reading.bpm * factor).toFixed(1) : "0.0");
     setText(els.first, locked ? (reading.first * factor).toFixed(1) : "–");
     setText(els.pitch, locked ? signed(percent) : "–");
-    els.display.classList.toggle("is-locked", locked);
+    els.deck.classList.toggle("is-locked", locked);
     els.deck.classList.toggle("at-zero", locked && percent === 0);
-    els.fader.style.transform = "translateY(" + -Math.max(-8, Math.min(8, percent)) * 7.5 + "px)";
+    els.fader.style.transform = "translateY(" + -Math.max(-8, Math.min(8, percent)) * 8 + "px)";
     if (spin) spin.playbackRate = 1 + percent / 100;
     els.half.disabled = els.double.disabled = !reading;
     els.fresh.disabled = !session;
@@ -105,7 +105,7 @@
     }
     var db = 20 * Math.log10(engine.level + 1e-7);
     var level = Math.min(1, Math.max(0, (db + 70) / 60));
-    els.level.style.clipPath = "inset(0 " + (100 - level * 100) + "% 0 0)";
+    els.level.setAttribute("opacity", level.toFixed(2)); // the strobe light glows with the sound
     render();
   }
 
@@ -212,7 +212,7 @@
     old.ctx.close();
     if (old.lock) old.lock.release();
     if (native) native.KeepAwake.allowSleep().catch(function () {});
-    els.level.style.clipPath = "";
+    els.level.setAttribute("opacity", 0);
     showListening(false);
     render();
     setStatus(message || "Stopped.");

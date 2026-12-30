@@ -6,6 +6,7 @@ on:
       - 'bpm-app/**'
       - 'bpm.html'
       - 'fonts/**'
+      - 'images/justdj-logo-white.png'
       - 'css/bpm.css'
       - 'js/bpm*.js'
       - 'tests/bpm-engine.test.js'

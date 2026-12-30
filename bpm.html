@@ -19,59 +19,58 @@
       </header>
 
       <div class="listen-layout">
-        <div class="display" id="display">
-          <div class="display-main">
-            <p class="number"><span id="bpm">0.0</span><small>BPM</small></p>
-            <dl>
-              <div><dt>First reading</dt><dd id="first">–</dd></div>
-              <div><dt>Pitch</dt><dd id="pitch">–</dd></div>
-            </dl>
-          </div>
-          <div class="leds" aria-hidden="true"><span id="level"></span></div>
-          <p class="status" id="status" role="status">Press start, then play a record.</p>
-        </div>
-
         <div class="deck" id="deck">
-          <svg viewBox="0 0 440 336" role="img" aria-labelledby="deck-label">
-            <title id="deck-label">Turntable. The fader shows the pitch.</title>
+          <svg viewBox="0 0 440 520">
             <defs>
               <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dc93"/><stop offset=".45" stop-color="#c8983a"/><stop offset=".6" stop-color="#e9c874"/><stop offset="1" stop-color="#8f6520"/></linearGradient>
               <linearGradient id="arm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fbe9b4"/><stop offset="1" stop-color="#b9862c"/></linearGradient>
               <linearGradient id="plinth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2c30"/><stop offset="1" stop-color="#17181a"/></linearGradient>
               <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity=".03"/></linearGradient>
             </defs>
-            <rect x="1.5" y="1.5" width="437" height="333" rx="13" fill="url(#plinth)" stroke="url(#gold)" stroke-width="2"/>
-            <circle cx="158" cy="171" r="153" fill="#0b0b0c"/>
-            <g id="platter">
-              <circle cx="158" cy="168" r="150" fill="url(#gold)"/>
-              <g fill="none" stroke="#3d2a08" stroke-linecap="round"><circle cx="158" cy="168" r="145" stroke-width="4" pathLength="96" stroke-dasharray="0 1"/><circle cx="158" cy="168" r="138" stroke-width="2.6" pathLength="100" stroke-dasharray="0 1"/></g>
-              <circle cx="158" cy="168" r="132" fill="#121214"/>
-              <g fill="none" stroke="#fff"><g stroke-opacity=".07"><circle cx="158" cy="168" r="126"/><circle cx="158" cy="168" r="120"/><circle cx="158" cy="168" r="108"/><circle cx="158" cy="168" r="102"/><circle cx="158" cy="168" r="96"/><circle cx="158" cy="168" r="84"/><circle cx="158" cy="168" r="78"/><circle cx="158" cy="168" r="72"/><circle cx="158" cy="168" r="60"/></g><g stroke-opacity=".17"><circle cx="158" cy="168" r="114"/><circle cx="158" cy="168" r="90"/><circle cx="158" cy="168" r="66"/></g></g>
-              <circle cx="158" cy="168" r="47" fill="#d3301f"/>
-              <circle cx="158" cy="168" r="42" fill="none" stroke="#fff" stroke-opacity=".5"/>
-              <text x="158" y="153" text-anchor="middle" fill="#fff" font-size="17" font-weight="700">JUST:DJ</text>
-              <path d="M130 184h56M138 192h40" stroke="#fff" stroke-opacity=".7" stroke-width="2.5"/>
+            <g aria-hidden="true">
+              <rect x="1.5" y="1.5" width="437" height="517" rx="14" fill="url(#plinth)" stroke="url(#gold)" stroke-width="2"/>
+              <circle cx="196" cy="210" r="187" fill="#0b0b0c"/>
+              <g id="platter">
+                <circle cx="196" cy="206" r="184" fill="url(#gold)"/>
+                <g fill="none" stroke="#3d2a08" stroke-linecap="round"><circle cx="196" cy="206" r="178" stroke-width="4.6" pathLength="104" stroke-dasharray="0 1"/><circle cx="196" cy="206" r="170" stroke-width="3" pathLength="108" stroke-dasharray="0 1"/></g>
+                <circle cx="196" cy="206" r="164" fill="#121214"/>
+                <g fill="none" stroke="#fff"><g stroke-opacity=".07"><circle cx="196" cy="206" r="158"/><circle cx="196" cy="206" r="152"/><circle cx="196" cy="206" r="146"/><circle cx="196" cy="206" r="134"/><circle cx="196" cy="206" r="128"/><circle cx="196" cy="206" r="122"/><circle cx="196" cy="206" r="110"/></g><g stroke-opacity=".17"><circle cx="196" cy="206" r="140"/><circle cx="196" cy="206" r="116"/></g></g>
+                <circle cx="196" cy="206" r="102" fill="#c62a1e"/>
+                <circle cx="196" cy="206" r="96" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2" pathLength="12" stroke-dasharray=".62 .38"/>
+              </g>
+              <path d="M112 65A164 164 0 0 1 165 45L177 106A102 102 0 0 0 144 118ZM280 347A164 164 0 0 1 227 367L215 306A102 102 0 0 0 248 294Z" fill="url(#shine)"/>
+              <image href="images/justdj-logo-white.png" x="143" y="122" width="106" height="38.9"/>
             </g>
-            <path d="M158 168L82 60A132 132 0 0 1 126 40ZM158 168L234 276A132 132 0 0 1 190 296Z" fill="url(#shine)"/>
-            <circle cx="158" cy="168" r="4.5" fill="url(#gold)"/>
-            <rect x="16" y="284" width="38" height="38" rx="4" fill="url(#gold)"/>
-            <path d="M28 296v14l11-7z" fill="#2a1d05"/>
-            <circle cx="22" cy="260" r="8" fill="url(#gold)"/><circle class="strobe" cx="22" cy="260" r="4"/>
-            <text x="232" y="324" fill="#e2bd66" font-size="15" font-weight="700">JUST:DJ</text>
-            <rect x="406" y="168" width="14" height="150" rx="7" fill="#08080a" stroke="#54471f"/>
-            <g stroke="#e2bd66" stroke-width="1.6"><path d="M378 303h16"/><path d="M384 288h10"/><path d="M384 273h10"/><path d="M384 258h10"/><path d="M378 243h16"/><path d="M384 228h10"/><path d="M384 213h10"/><path d="M384 198h10"/><path d="M378 183h16"/></g>
-            <g fill="#e2bd66" font-size="15" font-weight="600" text-anchor="end"><text x="373" y="188">+8</text><text x="373" y="248">0</text><text x="373" y="308">−8</text></g>
-            <circle class="quartz" cx="429" cy="243" r="3"/>
-            <g id="fader"><rect x="396" y="232" width="34" height="22" rx="3" fill="url(#gold)" stroke="#4a340c"/><path d="M396 243h34" stroke="#2a1d05" stroke-width="2.4"/></g>
-            <circle cx="358" cy="82" r="40" fill="#0d0d0f" stroke="url(#gold)" stroke-width="3"/><circle cx="358" cy="82" r="26" fill="#26272b" stroke="#6b5525"/>
-            <g id="tonearm" fill="none" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M358 82L371 40" stroke="url(#arm)" stroke-width="8"/><path d="M366 57L374 31" stroke="url(#gold)" stroke-width="21" stroke-linecap="butt"/>
-              <path d="M358 82L337 150Q329 176 306 188Q282 200 270 218" stroke="url(#arm)" stroke-width="7"/>
-              <path d="M271 216L255 241" stroke="#0b0b0c" stroke-width="17" stroke-linecap="butt"/><path d="M271 216L255 241" stroke="url(#gold)" stroke-width="13" stroke-linecap="butt"/>
-              <circle cx="358" cy="82" r="12" fill="url(#gold)" stroke="#6b4a14" stroke-width="1"/>
+            <text id="bpm" x="195" y="237" text-anchor="middle">0.0</text>
+            <text class="unit" x="196" y="270" text-anchor="middle">BPM</text>
+            <g aria-hidden="true">
+              <image href="images/justdj-logo-white.png" x="86" y="424" width="210" height="77"/>
+              <rect x="16" y="458" width="46" height="46" rx="5" fill="url(#gold)"/>
+              <path class="play" d="M32 472v18l14-9z"/><path class="pause" d="M33 472v18M44 472v18"/>
+              <circle cx="30" cy="430" r="11" fill="url(#gold)"/><circle cx="30" cy="430" r="6.5" fill="#4d1510"/><circle id="level" cx="30" cy="430" r="6.5" fill="#ff4a3a" opacity="0"/>
+              <rect x="408" y="338" width="14" height="160" rx="7" fill="#08080a" stroke="#54471f"/>
+              <g stroke="#e2bd66" stroke-width="1.6"><path d="M380 482h16"/><path d="M386 466h10"/><path d="M386 450h10"/><path d="M386 434h10"/><path d="M380 418h16"/><path d="M386 402h10"/><path d="M386 386h10"/><path d="M386 370h10"/><path d="M380 354h16"/></g>
+              <g fill="#e2bd66" font-size="17" font-weight="600" text-anchor="end"><text x="375" y="360">+8</text><text x="375" y="424">0</text><text x="375" y="488">−8</text></g>
+              <circle class="quartz" cx="431" cy="418" r="3.2"/>
+              <g id="fader"><rect x="397" y="406" width="36" height="24" rx="3" fill="url(#gold)" stroke="#4a340c"/><path d="M397 418h36" stroke="#2a1d05" stroke-width="2.6"/></g>
+              <circle cx="394" cy="60" r="38" fill="#0d0d0f" stroke="url(#gold)" stroke-width="3"/><circle cx="394" cy="60" r="25" fill="#26272b" stroke="#6b5525"/>
+              <g id="tonearm" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M394 60L401 24" stroke="url(#arm)" stroke-width="8"/><path d="M398 38L403 14" stroke="url(#gold)" stroke-width="21" stroke-linecap="butt"/>
+                <path d="M394 60L383 176Q379 214 354 232Q332 246 325 264" stroke="url(#arm)" stroke-width="7.5"/>
+                <path d="M326 261L313 290" stroke="#0b0b0c" stroke-width="19" stroke-linecap="butt"/><path d="M326 261L313 290" stroke="url(#gold)" stroke-width="15" stroke-linecap="butt"/>
+                <circle cx="394" cy="60" r="12" fill="url(#gold)" stroke="#6b4a14" stroke-width="1"/>
+              </g>
             </g>
           </svg>
           <button type="button" id="deck-switch" aria-label="Turntable start and stop"></button>
+        </div>
+
+        <div class="readings">
+          <p class="status" id="status" role="status">Press start, then play a record.</p>
+          <dl>
+            <div><dt>First reading</dt><dd id="first">–</dd></div>
+            <div><dt>Pitch</dt><dd id="pitch">–</dd></div>
+          </dl>
         </div>
 
         <div class="controls">

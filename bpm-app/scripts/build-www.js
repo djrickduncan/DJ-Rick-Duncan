@@ -6,7 +6,7 @@ const app = path.join(__dirname, "..");
 const site = path.join(app, "..");
 const out = path.join(app, "www");
 
-const files = ["css/bpm.css", "js/bpm-engine.js", "js/bpm-worklet.js", "js/bpm.js", "favicon.svg"]
+const files = ["css/bpm.css", "js/bpm-engine.js", "js/bpm-worklet.js", "js/bpm.js", "favicon.svg", "images/justdj-logo-white.png"]
   .concat(fs.readdirSync(path.join(site, "fonts")).map((name) => "fonts/" + name));
 fs.rmSync(out, { recursive: true, force: true });
 for (const file of files) {
