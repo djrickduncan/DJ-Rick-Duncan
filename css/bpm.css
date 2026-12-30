@@ -28,7 +28,7 @@ h1 { font-size: 22px; font-weight: 700; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
-:is(button, input, select):focus-visible, input:focus-visible + span { outline: 3px solid #14509e; outline-offset: 2px; }
+:is(button, input, select, [role="slider"]):focus-visible, input:focus-visible + span { outline: 3px solid #14509e; outline-offset: 2px; }
 
 /* Readings under the deck */
 .readings { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
@@ -38,12 +38,17 @@ button:disabled { cursor: not-allowed; }
 .readings dd { font-size: 22px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Turntable */
-.deck { position: relative; filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.35)); }
+.deck { position: relative; border-radius: 3.4% / 2.9%; box-shadow: 0 3px 8px rgb(0 0 0 / 0.4); }
 .deck svg { display: block; width: 100%; font-family: Barlow, Arial, sans-serif; }
-#platter { transform-origin: 196px 206px; }
+/* Positions are the drawing's own units: 440 wide, 520 high. */
+#platter { position: absolute; left: calc(12 / 440 * 100%); top: calc(22 / 520 * 100%); width: calc(368 / 440 * 100%) !important; will-change: transform; }
+.deck .over { position: absolute; inset: 0; }
 #tonearm { transform-origin: 394px 60px; transform: rotate(-21deg); transition: transform 0.9s ease-in-out; }
 .is-listening #tonearm { transform: none; }
 #fader { transition: transform 0.3s ease-out; }
+.is-sliding #fader { transition: none; }
+#pitch-slider { position: absolute; right: 0; bottom: 2%; width: 24%; height: 36%; border-radius: 8px; cursor: grab; touch-action: none; }
+.is-sliding #pitch-slider { cursor: grabbing; }
 #bpm { fill: #fff; fill-opacity: 0.62; font: 600 86px "Barlow Condensed", "Arial Narrow", Arial, sans-serif; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
 .is-locked #bpm { fill-opacity: 1; }
 .unit { fill: #fff; font-size: 21px; font-weight: 700; }
@@ -52,7 +57,7 @@ button:disabled { cursor: not-allowed; }
 .is-listening .play { display: none; }
 .is-listening .pause { display: inline; }
 .quartz { fill: #24402b; }
-.is-listening.at-zero .quartz { fill: #4be07a; }
+.at-zero .quartz { fill: #4be07a; }
 #deck-switch { position: absolute; left: 2%; bottom: 1.5%; width: 14%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 8px; background: none; }
 
 /* Keys */

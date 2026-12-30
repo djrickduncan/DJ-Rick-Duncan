@@ -41,10 +41,34 @@
     return !!(reading && reading.locked);
   }
 
-  function pitch() {
+  /* The microphone hears speed, not where the pitch fader is. So the person
+     says where it is (0 unless they slide it), and movement heard after the
+     first reading is added to that. */
+  var startPitch = 0; // percent, at the first reading
+
+  function heardMove() {
     if (!isLocked()) return 0;
-    var percent = (reading.bpm / reading.first - 1) * 100;
-    return Math.abs(percent) < 0.3 ? 0 : percent; // smaller is only wobble
+    var move = reading.bpm / reading.first - 1;
+    return Math.abs(move) < 0.003 ? 0 : move; // smaller is only wobble
+  }
+
+  function pitch() {
+    var percent = ((1 + startPitch / 100) * (1 + heardMove()) - 1) * 100;
+    return Math.abs(percent) < 0.05 ? 0 : percent;
+  }
+
+  function setPitch(percent) {
+    startPitch = ((1 + percent / 100) / (1 + heardMove()) - 1) * 100;
+    render();
+  }
+
+  /* The deck's fader stays put between records, so the next reading starts there. */
+  function keepPitch() {
+    startPitch = pitch();
+  }
+
+  function bpmAtZero() {
+    return (reading.first * factor) / (1 + startPitch / 100);
   }
 
   function signed(percent) {
@@ -64,10 +88,12 @@
     var locked = isLocked();
     var percent = pitch();
     setText(els.bpm, reading ? (reading.bpm * factor).toFixed(1) : "0.0");
-    setText(els.first, locked ? (reading.first * factor).toFixed(1) : "–");
-    setText(els.pitch, locked ? signed(percent) : "–");
+    setText(els.first, locked ? bpmAtZero().toFixed(1) : "–");
+    setText(els.pitch, signed(percent));
+    els.pitchSlider.setAttribute("aria-valuenow", percent.toFixed(1));
+    els.pitchSlider.setAttribute("aria-valuetext", signed(percent));
     els.deck.classList.toggle("is-locked", locked);
-    els.deck.classList.toggle("at-zero", locked && percent === 0);
+    els.deck.classList.toggle("at-zero", percent === 0);
     els.fader.style.transform = "translateY(" + -Math.max(-8, Math.min(8, percent)) * 8 + "px)";
     if (spin) spin.playbackRate = 1 + percent / 100;
     els.half.disabled = els.double.disabled = !reading;
@@ -78,7 +104,7 @@
     if (!session) return;
     var engine = session.engine;
     if (reading && finished) setStatus("Record finished. Ready for the next one.");
-    else if (locked) setStatus(percent ? "Got it. Following the pitch live." : "Got it. Beat locked.");
+    else if (locked) setStatus("Realtime pitch tracking");
     else if (reading) setStatus("Nearly there. Checking the beat…");
     else if (engine.level < 0.0005) setStatus("Listening. Play a record near the microphone.");
     else if (engine.result.seconds < 12) setStatus("Listening for the beat…");
@@ -96,6 +122,7 @@
     }
     /* A finished record's BPM stays up until the next one is certain. */
     if (result.bpm && (!finished || result.locked)) {
+      if (finished || !result.locked) keepPitch();
       if (finished) factor = 1;
       finished = false;
       reading = { bpm: result.bpm, first: result.first, locked: result.locked };
@@ -181,6 +208,7 @@
       source.connect(node);
       node.connect(ctx.destination); // outputs silence; keeps the graph running
       if (ctx.state !== "running") await ctx.resume();
+      keepPitch();
       reading = null;
       factor = 1;
       finished = false;
@@ -228,6 +256,7 @@
   els.fresh.addEventListener("click", function () {
     if (!session) return;
     session.engine.reset();
+    keepPitch();
     reading = null;
     factor = 1;
     finished = false;
@@ -242,6 +271,39 @@
     if (session.ctx.state !== "running") session.ctx.resume();
     keepAwake();
   });
+
+  /* Slide the fader. Drags are relative, so touching it never makes it jump. */
+  var drag = null;
+  function clampPitch(percent) {
+    var p = Math.max(-8, Math.min(8, Math.round(percent * 10) / 10));
+    return Math.abs(p) < 0.25 ? 0 : p; // clicks into 0 like the real one
+  }
+  els.pitchSlider.addEventListener("pointerdown", function (event) {
+    drag = { y: event.clientY, from: Math.max(-8, Math.min(8, pitch())), moved: false };
+    els.pitchSlider.setPointerCapture(event.pointerId);
+    els.deck.classList.add("is-sliding");
+  });
+  els.pitchSlider.addEventListener("pointermove", function (event) {
+    if (!drag) return;
+    var up = drag.y - event.clientY;
+    if (!drag.moved && Math.abs(up) < 3) return;
+    drag.moved = true;
+    var perPixel = 520 / els.deck.clientHeight / 8; // drawing units per screen pixel, 8 units per 1%
+    setPitch(clampPitch(drag.from + up * perPixel));
+  });
+  ["pointerup", "pointercancel"].forEach(function (type) {
+    els.pitchSlider.addEventListener(type, function () {
+      drag = null;
+      els.deck.classList.remove("is-sliding");
+    });
+  });
+  els.pitchSlider.addEventListener("keydown", function (event) {
+    var step = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1, PageUp: 1, PageDown: -1 }[event.key];
+    if (event.key === "Home") setPitch(0);
+    else if (step) setPitch(Math.max(-8, Math.min(8, Math.round((pitch() + step) * 10) / 10)));
+    else return;
+    event.preventDefault();
+  });
   els.half.addEventListener("click", function () {
     factor /= 2;
     render();
@@ -255,6 +317,7 @@
       if (!session) return;
       var r = range();
       factor = 1;
+      keepPitch();
       if (!finished) reading = null;
       session.engine.setRange(r.min, r.max);
       render();
@@ -313,7 +376,7 @@
 
   function openPanel(record) {
     editing = record ? record.id : null;
-    offer = record ? null : { first: round(reading.first * factor), live: round(reading.bpm * factor) };
+    offer = record ? null : { first: round(bpmAtZero()), live: round(reading.bpm * factor) };
     els.saveForm.reset();
     els.formError.hidden = true;
     els.saveTitle.textContent = record ? "Edit record" : "Save to crate";

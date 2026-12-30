@@ -20,7 +20,7 @@
 
       <div class="listen-layout">
         <div class="deck" id="deck">
-          <svg viewBox="0 0 440 520">
+          <svg viewBox="0 0 440 520" aria-hidden="true">
             <defs>
               <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dc93"/><stop offset=".45" stop-color="#c8983a"/><stop offset=".6" stop-color="#e9c874"/><stop offset="1" stop-color="#8f6520"/></linearGradient>
               <linearGradient id="arm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fbe9b4"/><stop offset="1" stop-color="#b9862c"/></linearGradient>
@@ -30,14 +30,19 @@
             <g aria-hidden="true">
               <rect x="1.5" y="1.5" width="437" height="517" rx="14" fill="url(#plinth)" stroke="url(#gold)" stroke-width="2"/>
               <circle cx="196" cy="210" r="187" fill="#0b0b0c"/>
-              <g id="platter">
-                <circle cx="196" cy="206" r="184" fill="url(#gold)"/>
-                <g fill="none" stroke="#3d2a08" stroke-linecap="round"><circle cx="196" cy="206" r="178" stroke-width="4.6" pathLength="104" stroke-dasharray="0 1"/><circle cx="196" cy="206" r="170" stroke-width="3" pathLength="108" stroke-dasharray="0 1"/></g>
-                <circle cx="196" cy="206" r="164" fill="#121214"/>
-                <g fill="none" stroke="#fff"><g stroke-opacity=".07"><circle cx="196" cy="206" r="158"/><circle cx="196" cy="206" r="152"/><circle cx="196" cy="206" r="146"/><circle cx="196" cy="206" r="134"/><circle cx="196" cy="206" r="128"/><circle cx="196" cy="206" r="122"/><circle cx="196" cy="206" r="110"/></g><g stroke-opacity=".17"><circle cx="196" cy="206" r="140"/><circle cx="196" cy="206" r="116"/></g></g>
-                <circle cx="196" cy="206" r="102" fill="#c62a1e"/>
-                <circle cx="196" cy="206" r="96" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2" pathLength="12" stroke-dasharray=".62 .38"/>
-              </g>
+            </g>
+          </svg>
+          <!-- On its own layer so that only the record is redrawn as it turns. -->
+          <svg id="platter" viewBox="12 22 368 368" aria-hidden="true">
+            <circle cx="196" cy="206" r="184" fill="url(#gold)"/>
+            <g fill="none" stroke="#3d2a08" stroke-linecap="round"><circle cx="196" cy="206" r="178" stroke-width="4.6" pathLength="104" stroke-dasharray="0 1"/><circle cx="196" cy="206" r="170" stroke-width="3" pathLength="108" stroke-dasharray="0 1"/></g>
+            <circle cx="196" cy="206" r="164" fill="#121214"/>
+            <g fill="none" stroke="#fff"><g stroke-opacity=".07"><circle cx="196" cy="206" r="158"/><circle cx="196" cy="206" r="152"/><circle cx="196" cy="206" r="146"/><circle cx="196" cy="206" r="134"/><circle cx="196" cy="206" r="128"/><circle cx="196" cy="206" r="122"/><circle cx="196" cy="206" r="110"/></g><g stroke-opacity=".17"><circle cx="196" cy="206" r="140"/><circle cx="196" cy="206" r="116"/></g></g>
+            <circle cx="196" cy="206" r="102" fill="#c62a1e"/>
+            <circle cx="196" cy="206" r="96" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2" pathLength="12" stroke-dasharray=".62 .38"/>
+          </svg>
+          <svg class="over" viewBox="0 0 440 520">
+            <g aria-hidden="true">
               <path d="M112 65A164 164 0 0 1 165 45L177 106A102 102 0 0 0 144 118ZM280 347A164 164 0 0 1 227 367L215 306A102 102 0 0 0 248 294Z" fill="url(#shine)"/>
               <image href="images/justdj-logo-white.png" x="143" y="122" width="106" height="38.9"/>
             </g>
@@ -63,13 +68,14 @@
             </g>
           </svg>
           <button type="button" id="deck-switch" aria-label="Turntable start and stop"></button>
+          <div id="pitch-slider" role="slider" tabindex="0" aria-label="Turntable pitch" aria-orientation="vertical" aria-valuemin="-8" aria-valuemax="8" aria-valuenow="0" aria-valuetext="0.0%"></div>
         </div>
 
         <div class="readings">
-          <p class="status" id="status" role="status">Press start, then play a record.</p>
+          <p class="status" id="status" role="status">Set the fader to match your deck, then press start.</p>
           <dl>
-            <div><dt>First reading</dt><dd id="first">–</dd></div>
-            <div><dt>Pitch</dt><dd id="pitch">–</dd></div>
+            <div><dt>BPM at 0</dt><dd id="first">–</dd></div>
+            <div><dt>Pitch</dt><dd id="pitch">0.0%</dd></div>
           </dl>
         </div>
 
@@ -90,7 +96,7 @@
             <label><input type="radio" name="style" value="100-155" /><span>House, disco</span></label>
             <label><input type="radio" name="style" value="150-190" /><span>Drum &amp; bass</span></label>
           </fieldset>
-          <p class="hint">Start with the turntable pitch at 0, and check 33 or 45. Sound is analysed on this device and never recorded or sent.</p>
+          <p class="hint">The app hears speed, not where your pitch is, so slide the gold fader to match your turntable. It then follows as you move the pitch. Check 33 or 45 too. Sound is analysed on this device and never recorded or sent.</p>
         </div>
       </div>
     </section>
@@ -140,8 +146,8 @@
       <label>Title <input id="title" maxlength="160" /></label>
       <fieldset class="which" id="which" hidden>
         <legend>Which BPM?</legend>
-        <label><input type="radio" name="which" value="first" checked /><span><strong id="which-first"></strong>First reading</span></label>
-        <label><input type="radio" name="which" value="live" /><span><strong id="which-live"></strong>With pitch moved</span></label>
+        <label><input type="radio" name="which" value="first" checked /><span><strong id="which-first"></strong>At 0 pitch</span></label>
+        <label><input type="radio" name="which" value="live" /><span><strong id="which-live"></strong>As playing now</span></label>
       </fieldset>
       <label id="bpm-field">BPM <input id="record-bpm" type="number" min="20" max="400" step="0.1" inputmode="decimal" required /></label>
       <p class="error" id="form-error" role="alert" hidden>Add an artist or a title first.</p>
