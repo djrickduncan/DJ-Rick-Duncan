@@ -1,4 +1,5 @@
 /* Run with: node tests/bpm-engine.test.js
+   or a share of it, to run several at once: node tests/bpm-engine.test.js 1/3
    Plays synthesised drum patterns, dirtied to resemble a phone in a room,
    through the engine and checks the BPM it reports. */
 "use strict";
@@ -67,7 +68,10 @@ function feed(engine, audio) {
 }
 
 let failed = 0;
+let number = 0;
+const [part, parts] = (process.argv[2] || "1/1").split("/").map(Number);
 function test(label, fn) {
+  if (number++ % parts !== part - 1) return;
   try {
     console.log("ok   ", label, fn() || "");
   } catch (e) {
@@ -120,5 +124,47 @@ test("tempo change with no gap is followed", () => {
   feed(e, render("house", 120, 25));
   feed(e, render("techno", 133, 35));
   near(e.result, 133);
+});
+
+// ---- Live pitch: resample the audio the way a turntable's fader does
+function atSpeed(audio, speed) {
+  const out = [];
+  for (let p = 0; p < audio.length - 2; p += speed(out.length / 44100)) {
+    const i = Math.floor(p);
+    out.push(audio[i] + (audio[i + 1] - audio[i]) * (p - i));
+  }
+  return Float32Array.from(out);
+}
+for (const [name, bpm, change] of [["house", 124, 0.04], ["house", 121.7, -0.01], ["hiphop", 92, 0.06], ["garage", 132, -0.05], ["disco", 116, 0.08]]) {
+  test(`pitch moved ${change * 100}% on ${name} ${bpm} shows live`, () => {
+    const e = new BpmEngine(44100);
+    const audio = atSpeed(render(name, bpm, 36), (t) => (t < 16 ? 1 : 1 + change));
+    const target = bpm * (1 + change);
+    let settled = null;
+    for (let i = 0; i + 4410 < audio.length && i < 44100 * 31; i += 4410) {
+      e.push(audio.subarray(i, i + 4410));
+      const t = i / 44100;
+      if (t < 16) continue;
+      if (Math.abs(e.result.bpm - target) > 0.5) settled = null;
+      else if (settled === null) settled = t - 16;
+    }
+    near(e.result, target);
+    assert(settled !== null && settled < 5, "took " + settled + "s");
+    assert(Math.abs(e.result.first - bpm) < 0.3, "first reading became " + e.result.first);
+    return `-> ${e.result.bpm.toFixed(2)} after ${settled.toFixed(1)}s, first ${e.result.first.toFixed(2)}`;
+  });
+}
+test("a steady but wobbly record does not look like a pitch change", () => {
+  for (const [name, bpm] of [["house", 122], ["hiphop", 90], ["garage", 131], ["disco", 110]]) {
+    const e = new BpmEngine(44100);
+    const audio = render(name, bpm, 32, { wow: 0.002, noise: 0.03 });
+    let worst = 0;
+    for (let i = 0; i < audio.length; i += 4410) {
+      e.push(audio.subarray(i, i + 4410));
+      if (e.result.locked) worst = Math.max(worst, Math.abs(e.result.bpm - bpm));
+    }
+    assert(e.result.locked && !e.moved, name + " was seen as moved");
+    assert(worst < 0.5, name + " strayed by " + worst.toFixed(2));
+  }
 });
 process.exit(failed ? 1 : 0);

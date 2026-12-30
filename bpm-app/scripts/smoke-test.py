@@ -50,7 +50,14 @@ def shot(name):
 
 adb("install", "-r", sys.argv[1])
 adb("shell", "am", "start", "-W", "-n", "com.justdj.vinylbpm/.MainActivity")
-tap(wait_for(r"^Start listening$", 120))
+start = wait_for(r"^Start listening$", 120)
+top = int(re.findall(r"\d+", wait_for(r"^Vinyl BPM$")["bounds"])[1])
+bars = adb("shell", "dumpsys", "window").decode("utf8", "replace")
+bar = max([int(h) for h in re.findall(r"type=statusBars frame=\[0,0\]\[\d+,(\d+)\]", bars)] or [0])
+print(f"title starts at {top}px, status bar ends at {bar}px")
+if top < bar:
+    sys.exit("The title is under the status bar")
+tap(start)
 tap(wait_for(r"(?i)^while using the app$"))
 wait_for(r"^Listening|^No clear beat|^Nearly there|^Got it")
 shot("smoke-listening.png")

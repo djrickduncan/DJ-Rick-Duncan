@@ -1,12 +1,13 @@
 // Builds www/ from the website's bpm.html, so the site and the app share one
-// copy of the code. Only the website header, footer and nav are left out.
+// copy of the code. The app only adds the Capacitor script.
 const fs = require("fs");
 const path = require("path");
 const app = path.join(__dirname, "..");
 const site = path.join(app, "..");
 const out = path.join(app, "www");
 
-const files = ["css/style.css", "css/bpm.css", "js/bpm-engine.js", "js/bpm-worklet.js", "js/bpm.js"];
+const files = ["css/bpm.css", "js/bpm-engine.js", "js/bpm-worklet.js", "js/bpm.js", "favicon.svg"]
+  .concat(fs.readdirSync(path.join(site, "fonts")).map((name) => "fonts/" + name));
 fs.rmSync(out, { recursive: true, force: true });
 for (const file of files) {
   fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
@@ -14,25 +15,8 @@ for (const file of files) {
 }
 fs.copyFileSync(path.join(app, "node_modules/@capacitor/core/dist/capacitor.js"), path.join(out, "capacitor.js"));
 
+const marker = '<script src="js/bpm-engine.js" defer></script>';
 const page = fs.readFileSync(path.join(site, "bpm.html"), "utf8");
-const main = page.match(/<main id="main"[\s\S]*?<\/main>/);
-if (!main) throw new Error("bpm.html has no <main> to copy");
-fs.writeFileSync(path.join(out, "index.html"), `<!DOCTYPE html>
-<html lang="en-GB">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Vinyl BPM</title>
-  <meta name="theme-color" content="#0a0a0b" />
-  <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/bpm.css" />
-</head>
-<body class="is-app">
-  ${main[0]}
-  <script src="capacitor.js"></script>
-  <script src="js/bpm-engine.js"></script>
-  <script src="js/bpm.js"></script>
-</body>
-</html>
-`);
+if (!page.includes(marker)) throw new Error("bpm.html no longer has the script tag this looks for");
+fs.writeFileSync(path.join(out, "index.html"), page.replace(marker, '<script src="capacitor.js"></script>\n  ' + marker));
 console.log("Built www/ from ../bpm.html");

@@ -5,7 +5,7 @@ on:
     paths:
       - 'bpm-app/**'
       - 'bpm.html'
-      - 'css/style.css'
+      - 'fonts/**'
       - 'css/bpm.css'
       - 'js/bpm*.js'
       - 'tests/bpm-engine.test.js'

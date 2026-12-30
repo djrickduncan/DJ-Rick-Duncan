@@ -52,7 +52,7 @@ open it. Browsers only allow the microphone over `https` or on `localhost`.
 
 - `js/bpm-engine.js`: tempo detection, no browser APIs
 - `js/bpm.js`, `js/bpm-worklet.js`: microphone, display and saved list
-- `css/bpm.css`: styles for this page only
+- `css/bpm.css`, `fonts/`: this page's own look; it does not use `style.css`
 - `node tests/bpm-engine.test.js`: accuracy tests on synthesised drum patterns
 
 The saved list lives in the browser's local storage, on that device only.

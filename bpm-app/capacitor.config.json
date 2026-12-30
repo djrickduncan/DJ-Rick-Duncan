@@ -2,8 +2,8 @@
   "appId": "com.justdj.vinylbpm",
   "appName": "Vinyl BPM",
   "webDir": "www",
-  "backgroundColor": "#0a0a0b",
+  "backgroundColor": "#c9ccd1",
   "plugins": {
-    "SystemBars": { "insetsHandling": "css", "style": "DARK" }
+    "SystemBars": { "insetsHandling": "css", "style": "LIGHT" }
   }
 }

@@ -8,6 +8,8 @@
  *   2. Autocorrelation finds how the envelope repeats over time.
  *   3. Each candidate BPM is scored on how well its beats line up with those
  *      repeats, then the winner is refined over many beats for precision.
+ *   4. Once locked, a short window follows the tempo live, so moving the
+ *      turntable's pitch shows within a few seconds.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -22,6 +24,9 @@
   var MIN_SECONDS = 5; // first provisional reading
   var LOCK_SECONDS = 10; // earliest a reading can be called final
   var MIN_CONFIDENCE = 0.12;
+  var LIVE_SECONDS = 4.5; // newest audio, checked for a pitch change
+  var LIVE_MAX_SECONDS = 10; // audio averaged while the speed holds steady
+  var LIVE_REACH = 0.09; // furthest one pitch move can jump
   var GAP_SECONDS = 2.5; // quiet this long means the record has finished
 
   function makeFft(n) {
@@ -171,6 +176,32 @@
     return { bpm: refined, confidence: c ? conf / c : 0 };
   }
 
+  /* How well a tempo explains the envelope, favouring distant beats because
+     those separate close tempos best. */
+  function fit(ac, rate, bpm) {
+    var p = (60 / bpm) * rate;
+    var total = 0;
+    var weight = 0;
+    for (var k = 1; k * p < ac.length - 2; k++) {
+      total += k * at(ac, k * p);
+      weight += k;
+    }
+    return weight ? total / weight : 0;
+  }
+
+  /* Best tempo near a known one. */
+  function follow(env, rate, near) {
+    var x = prepare(env, rate);
+    var ac = autocorrelate(x, Math.floor(x.length * 0.6));
+    var best = { bpm: near, confidence: -1 };
+    for (var r = 1 - LIVE_REACH; r <= 1 + LIVE_REACH; r += 0.0004) {
+      var score = fit(ac, rate, near * r);
+      if (score > best.confidence) best = { bpm: near * r, confidence: score };
+    }
+    best.current = fit(ac, rate, near);
+    return best;
+  }
+
   function BpmEngine(sampleRate, options) {
     options = options || {};
     this.sampleRate = sampleRate;
@@ -209,7 +240,11 @@
     this.sinceEstimate = 0;
     this.history = [];
     this.disagree = 0;
-    this.result = { bpm: null, confidence: 0, locked: false, seconds: 0 };
+    this.sinceTrack = 0;
+    this.moving = 0;
+    this.steadyFrames = 0;
+    this.moved = false;
+    this.result = { bpm: null, first: null, confidence: 0, locked: false, seconds: 0 };
   };
 
   BpmEngine.prototype.setRange = function (min, max) {
@@ -217,7 +252,9 @@
     this.max = max;
     this.history = [];
     this.disagree = 0;
+    this.moved = false;
     this.result.locked = false;
+    this.result.first = null;
     this._estimate();
   };
 
@@ -277,11 +314,44 @@
     this.env.push(flux);
     var cap = Math.round(WINDOW_SECONDS * this.rate);
     if (this.env.length > cap * 1.1) this.env = this.env.slice(-cap);
+    this.steadyFrames++;
+    if (this.result.locked && ++this.sinceTrack >= this.rate / 4) {
+      this.sinceTrack = 0;
+      this._track();
+    }
     if (++this.sinceEstimate >= this.rate) {
       this.sinceEstimate = 0;
       this._estimate();
     }
     return false;
+  };
+
+  /* Runs four times a second once locked. The average covers only audio since
+     the last speed change, so it is both quick to move and steady at rest. */
+  BpmEngine.prototype._track = function () {
+    var result = this.result;
+    var shortFrames = Math.round(LIVE_SECONDS * this.rate);
+    var recent = follow(this.env.slice(-shortFrames), this.rate, result.bpm);
+    if (recent.confidence < 0.15) {
+      this.moving = 0;
+      return; // a breakdown: hold
+    }
+    var changed =
+      Math.abs(recent.bpm / result.bpm - 1) > 0.004 &&
+      recent.confidence > recent.current * 1.08;
+    this.moving = changed ? this.moving + 1 : 0;
+    if (this.moving >= 3) {
+      this.moved = true;
+      this.steadyFrames = shortFrames;
+      result.bpm = recent.bpm;
+      return;
+    }
+    if (this.moving) return;
+    var frames = Math.min(this.steadyFrames, Math.round(LIVE_MAX_SECONDS * this.rate));
+    if (frames > shortFrames * 1.2) {
+      var steady = follow(this.env.slice(-frames), this.rate, result.bpm);
+      if (Math.abs(steady.bpm / result.bpm - 1) < 0.01) result.bpm = steady.bpm;
+    }
   };
 
   BpmEngine.prototype._estimate = function () {
@@ -305,10 +375,12 @@
         !related && recent.confidence > MIN_CONFIDENCE * 1.7 ? this.disagree + 1 : 0;
       if (this.disagree >= 5) {
         this.env = recentEnv;
+        this.moved = false;
         this.history = [];
         this.disagree = 0;
         this.result = {
           bpm: recent.bpm,
+          first: null,
           confidence: recent.confidence,
           locked: false,
           seconds: RECENT_SECONDS
@@ -326,6 +398,15 @@
       return; // a breakdown: hold the reading we already have
     }
 
+    if (this.result.locked) {
+      /* Keep sharpening the first reading until the pitch is touched. */
+      if (!this.moved && Math.abs(est.bpm / this.result.first - 1) < 0.003) {
+        this.result.first = est.bpm;
+      }
+      this.result.confidence = est.confidence;
+      return;
+    }
+
     this.history.push(est.bpm);
     if (this.history.length > 5) this.history.shift();
     var sorted = this.history.slice().sort(function (a, b) {
@@ -334,8 +415,13 @@
     var median = sorted[Math.floor(sorted.length / 2)];
     var steady =
       sorted.length === 5 && (sorted[4] - sorted[0]) / median < 0.006 && seconds >= LOCK_SECONDS;
-    if (steady) this.result.locked = true;
-    if (steady || !this.result.locked) this.result.bpm = median;
+    this.result.bpm = median;
+    if (steady) {
+      this.result.locked = true;
+      this.result.first = median;
+      this.moved = false;
+      this.steadyFrames = 0;
+    }
     this.result.confidence = est.confidence;
   };
 

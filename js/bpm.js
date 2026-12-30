@@ -1,6 +1,6 @@
 /*
  * JUST:DJ — bpm.js
- * Microphone, display and record list for bpm.html. The tempo detection
+ * Microphone, display and record crate for bpm.html. The tempo detection
  * itself is in bpm-engine.js. Audio is analysed on the device and is never
  * recorded or sent anywhere.
  */
@@ -8,18 +8,11 @@
   "use strict";
 
   var STORE = "justdj-bpm-records";
-  var $ = function (id) {
-    return document.getElementById(id);
-  };
-  var els = {
-    listen: $("listen"), bpm: $("bpm"), status: $("status"), tool: $("tool"),
-    level: $("level"), half: $("half"), double: $("double"), form: $("save-form"),
-    artist: $("artist"), title: $("title"), save: $("save"), cancel: $("cancel"),
-    bpmField: $("bpm-field"), recordBpm: $("record-bpm"),
-    list: $("list"), empty: $("empty"), search: $("search"), sort: $("sort"),
-    count: $("count"), csv: $("csv"), importButton: $("import"), importFile: $("import-file"), notice: $("notice"), noticeText: $("notice-text"),
-    undo: $("undo")
-  };
+  var MIX_REACH = 0.06; // a comfortable pitch move when mixing two records
+  var els = {};
+  document.querySelectorAll("[id]").forEach(function (el) {
+    els[el.id.replace(/-(\w)/g, function (_, c) { return c.toUpperCase(); })] = el;
+  });
 
   /* Set when running as the phone app (see bpm-app/), not on the website. */
   var native = window.Capacitor && window.Capacitor.isNativePlatform() ? window.Capacitor.Plugins : null;
@@ -28,44 +21,68 @@
   /* ---------- Listening ---------- */
   var session = null; // { ctx, stream, engine, node, lock }
   var starting = false;
-  var reading = null; // { bpm, locked } as detected, before x2 or ÷2
+  var reading = null; // { bpm, first, locked } as detected, before x2 or ÷2
   var factor = 1;
   var finished = false; // the reading belongs to a record that has ended
+
+  /* The platter turns at 33⅓ rpm, sped up or slowed by the pitch. */
+  var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var spin = els.platter.animate
+    ? els.platter.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 1800, iterations: Infinity })
+    : null;
+  if (spin) spin.pause();
 
   function range() {
     var parts = document.querySelector('input[name="style"]:checked').value.split("-");
     return { min: Number(parts[0]), max: Number(parts[1]) };
   }
 
-  function shownBpm() {
-    return reading ? reading.bpm * factor : null;
+  function isLocked() {
+    return !!(reading && reading.locked);
+  }
+
+  function pitch() {
+    if (!isLocked()) return 0;
+    var percent = (reading.bpm / reading.first - 1) * 100;
+    return Math.abs(percent) < 0.3 ? 0 : percent; // smaller is only wobble
+  }
+
+  function signed(percent) {
+    var text = Math.abs(percent).toFixed(1);
+    return (text === "0.0" ? "" : percent > 0 ? "+" : "−") + text + "%";
+  }
+
+  function setText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
   }
 
   function setStatus(text) {
-    if (els.status.textContent !== text) els.status.textContent = text;
+    setText(els.status, text);
   }
 
   function render() {
-    var bpm = shownBpm();
-    els.bpm.textContent = bpm ? bpm.toFixed(1) : "0.0";
-    els.tool.classList.toggle("is-locked", !!(reading && reading.locked));
-    els.half.disabled = els.double.disabled = !bpm;
-    renderSaveButton();
+    var locked = isLocked();
+    var percent = pitch();
+    setText(els.bpm, reading ? (reading.bpm * factor).toFixed(1) : "0.0");
+    setText(els.first, locked ? (reading.first * factor).toFixed(1) : "–");
+    setText(els.pitch, locked ? signed(percent) : "–");
+    els.display.classList.toggle("is-locked", locked);
+    els.deck.classList.toggle("at-zero", locked && percent === 0);
+    els.fader.style.transform = "translateY(" + -Math.max(-8, Math.min(8, percent)) * 7.5 + "px)";
+    if (spin) spin.playbackRate = 1 + percent / 100;
+    els.half.disabled = els.double.disabled = !reading;
+    els.fresh.disabled = !session;
+    els.openSave.hidden = !locked;
+    els.listen.classList.toggle("primary", !locked && !session);
+    renderMixButton();
     if (!session) return;
     var engine = session.engine;
-    if (reading && finished) {
-      setStatus("Record finished. Ready for the next one.");
-    } else if (reading && reading.locked) {
-      setStatus("Got it. This is the BPM.");
-    } else if (reading) {
-      setStatus("Nearly there. Checking the beat…");
-    } else if (engine.level < 0.0005) {
-      setStatus("Listening. Play a record near the microphone.");
-    } else if (engine.result.seconds < 12) {
-      setStatus("Listening for the beat…");
-    } else {
-      setStatus("No clear beat yet. Move closer to the speaker or turn it up.");
-    }
+    if (reading && finished) setStatus("Record finished. Ready for the next one.");
+    else if (locked) setStatus(percent ? "Got it. Following the pitch live." : "Got it. Beat locked.");
+    else if (reading) setStatus("Nearly there. Checking the beat…");
+    else if (engine.level < 0.0005) setStatus("Listening. Play a record near the microphone.");
+    else if (engine.result.seconds < 12) setStatus("Listening for the beat…");
+    else setStatus("No clear beat yet. Move closer or turn it up.");
   }
 
   function onSamples(samples) {
@@ -81,17 +98,14 @@
     if (result.bpm && (!finished || result.locked)) {
       if (finished) factor = 1;
       finished = false;
-      reading = { bpm: result.bpm, locked: result.locked };
+      reading = { bpm: result.bpm, first: result.first, locked: result.locked };
     } else if (!result.bpm && !finished) {
       reading = null;
       factor = 1;
     }
-    /* While a name is typed, keep refining its BPM only if the same record is playing. */
-    if (held && !finished && reading && reading.locked && Math.abs(shownBpm() / held - 1) < 0.01) {
-      held = shownBpm();
-    }
     var db = 20 * Math.log10(engine.level + 1e-7);
-    els.level.style.transform = "scaleX(" + Math.min(1, Math.max(0, (db + 70) / 60)) + ")";
+    var level = Math.min(1, Math.max(0, (db + 70) / 60));
+    els.level.style.clipPath = "inset(0 " + (100 - level * 100) + "% 0 0)";
     render();
   }
 
@@ -122,6 +136,15 @@
       },
       function () {}
     );
+  }
+
+  function showListening(on) {
+    els.deck.classList.toggle("is-listening", on);
+    els.live.hidden = !on;
+    els.listen.textContent = on ? "Stop" : "Start listening";
+    if (!spin) return;
+    if (on && !still.matches) spin.play();
+    else spin.pause();
   }
 
   async function start() {
@@ -170,8 +193,7 @@
           stop("The microphone was disconnected. Start again when it is back.");
         }
       });
-      els.tool.classList.add("is-listening");
-      els.listen.textContent = "Stop listening";
+      showListening(true);
       keepAwake();
       render();
     } catch (error) {
@@ -190,17 +212,26 @@
     old.ctx.close();
     if (old.lock) old.lock.release();
     if (native) native.KeepAwake.allowSleep().catch(function () {});
-    els.tool.classList.remove("is-listening");
-    els.level.style.transform = "scaleX(0)";
-    els.listen.textContent = "Start listening";
+    els.level.style.clipPath = "";
+    showListening(false);
     render();
     setStatus(message || "Stopped.");
   }
 
-  els.listen.addEventListener("click", function () {
+  function toggle() {
     if (starting) return;
     if (session) stop();
     else start();
+  }
+  els.listen.addEventListener("click", toggle);
+  els.deckSwitch.addEventListener("click", toggle);
+  els.fresh.addEventListener("click", function () {
+    if (!session) return;
+    session.engine.reset();
+    reading = null;
+    factor = 1;
+    finished = false;
+    render();
   });
   document.addEventListener("visibilitychange", function () {
     if (native && session && document.visibilityState === "hidden") {
@@ -230,11 +261,13 @@
     });
   });
 
-  /* ---------- Record list ---------- */
+  /* ---------- Crate ---------- */
   var records = [];
   var editing = null; // id of the record being edited
-  var held = null; // BPM kept while a name is typed, in case the next record starts
+  var offer = null; // { first, live } BPMs held while the save panel is open
   var removed = null;
+  var mixing = false;
+  var noticeTimer;
 
   function load() {
     try {
@@ -258,144 +291,191 @@
     els.noticeText.textContent = text;
     els.undo.hidden = !canUndo;
     els.notice.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(function () { els.notice.hidden = true; }, canUndo ? 10000 : 6000);
   }
 
-  function saveBpm() {
-    return held || (reading && reading.locked ? shownBpm() : null);
+  function show(view) {
+    var crate = view === "crate";
+    els.crateView.hidden = !crate;
+    els.listenView.hidden = crate;
+    (crate ? els.tabCrate : els.tabListen).setAttribute("aria-current", "page");
+    (crate ? els.tabListen : els.tabCrate).removeAttribute("aria-current");
+    if (crate) renderList();
+    window.scrollTo(0, 0);
+  }
+  els.tabListen.addEventListener("click", function () { show("listen"); });
+  els.tabCrate.addEventListener("click", function () { show("crate"); });
+
+  function round(bpm) {
+    return Math.round(bpm * 10) / 10;
   }
 
-  function renderSaveButton() {
-    var text = "Save record";
-    var disabled = false;
-    if (editing) {
-      text = "Save changes";
-    } else {
-      var bpm = saveBpm();
-      disabled = !bpm;
-      if (bpm) text = "Save at " + bpm.toFixed(1) + " BPM";
+  function openPanel(record) {
+    editing = record ? record.id : null;
+    offer = record ? null : { first: round(reading.first * factor), live: round(reading.bpm * factor) };
+    els.saveForm.reset();
+    els.formError.hidden = true;
+    els.saveTitle.textContent = record ? "Edit record" : "Save to crate";
+    els.artist.value = record ? record.artist : "";
+    els.title.value = record ? record.title : "";
+    els.recordBpm.value = (record ? record.bpm : offer.first).toFixed(1);
+    els.which.hidden = !offer || pitch() === 0;
+    if (offer) {
+      els.whichFirst.textContent = offer.first.toFixed(1);
+      els.whichLive.textContent = offer.live.toFixed(1);
     }
-    if (els.save.textContent !== text) els.save.textContent = text;
-    els.save.disabled = disabled;
+    els.saveDialog.showModal();
   }
+  els.openSave.addEventListener("click", function () {
+    if (isLocked()) openPanel();
+  });
+  els.cancel.addEventListener("click", function () { els.saveDialog.close(); });
+  els.which.addEventListener("change", function (event) {
+    els.recordBpm.value = offer[event.target.value].toFixed(1);
+  });
 
-  function onType() {
-    if (editing) return;
-    var typed = els.artist.value.trim() || els.title.value.trim();
-    if (!typed) held = null;
-    else if (!held && reading && reading.locked) held = shownBpm();
-    renderSaveButton();
-  }
-  els.artist.addEventListener("input", onType);
-  els.title.addEventListener("input", onType);
-
-  function endEdit() {
-    editing = null;
-    held = null;
-    els.form.reset();
-    els.bpmField.hidden = els.cancel.hidden = true;
-    els.recordBpm.required = false;
-    renderSaveButton();
-  }
-
-  els.form.addEventListener("submit", function (event) {
+  els.saveForm.addEventListener("submit", function (event) {
     event.preventDefault();
     var artist = els.artist.value.trim();
     var title = els.title.value.trim();
+    var bpm = round(Number(els.recordBpm.value));
     if (!artist && !title) {
-      notify("Add an artist or a title first.");
+      els.formError.hidden = false;
       els.artist.focus();
       return;
     }
-    if (editing) {
-      var record = records.find(function (r) { return r.id === editing; });
-      if (record) {
-        record.artist = artist;
-        record.title = title;
-        record.bpm = Math.round(Number(els.recordBpm.value) * 10) / 10;
-      }
+    var record = records.find(function (r) { return r.id === editing; });
+    if (record) {
+      record.artist = artist;
+      record.title = title;
+      record.bpm = bpm;
     } else {
-      var bpm = saveBpm();
-      if (!bpm) return;
       records.push({
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        artist: artist, title: title, bpm: Math.round(bpm * 10) / 10,
-        added: new Date().toISOString()
+        artist: artist, title: title, bpm: bpm, added: new Date().toISOString()
       });
     }
-    var ok = persist();
-    notify(ok ? "Saved " + (title || artist) + "."
-      : "This browser is blocking storage, so the list will be lost when you close the page. Download it first.");
-    endEdit();
+    els.saveDialog.close();
+    notify(persist() ? "Saved " + (title || artist) + " at " + bpm.toFixed(1) + " BPM."
+      : "This device is blocking storage, so your crate will be lost when you close the page. Save a copy first.");
     renderList();
   });
-  els.cancel.addEventListener("click", endEdit);
+
+  /* Pitch a record needs to match the live BPM, counting half and double time. */
+  function pitchToMatch(record) {
+    var target = reading.bpm * factor;
+    return [0.5, 1, 2]
+      .map(function (m) { return target / (record.bpm * m) - 1; })
+      .sort(function (a, b) { return Math.abs(a) - Math.abs(b); })[0];
+  }
+
+  function renderMixButton() {
+    if (els.crateView.hidden) return;
+    var can = isLocked() && records.length > 0;
+    if (!can && mixing) {
+      mixing = false;
+      renderList();
+      return;
+    }
+    els.mix.hidden = !can;
+    els.mix.setAttribute("aria-pressed", String(mixing));
+    if (can) {
+      setText(els.mix, mixing ? "Show the whole crate" : "Find records that mix with " + (reading.bpm * factor).toFixed(1));
+    }
+  }
+  els.mix.addEventListener("click", function () {
+    mixing = !mixing;
+    renderList();
+  });
 
   function visibleRecords() {
     var query = els.search.value.trim().toLowerCase();
     var sort = els.sort.value;
-    return records
-      .filter(function (r) {
-        return (r.artist + " " + r.title + " " + r.bpm.toFixed(1)).toLowerCase().includes(query);
-      })
-      .sort(function (a, b) {
-        if (sort === "newest") return a.added < b.added ? 1 : -1;
-        if (sort === "artist") return (a.artist || a.title).localeCompare(b.artist || b.title);
-        return a.bpm - b.bpm;
-      });
+    var found = records.filter(function (r) {
+      return (r.artist + " " + r.title + " " + r.bpm.toFixed(1)).toLowerCase().includes(query);
+    });
+    if (mixing) {
+      return found
+        .filter(function (r) { return Math.abs(pitchToMatch(r)) <= MIX_REACH; })
+        .sort(function (a, b) { return Math.abs(pitchToMatch(a)) - Math.abs(pitchToMatch(b)); });
+    }
+    return found.sort(function (a, b) {
+      if (sort === "newest") return a.added < b.added ? 1 : -1;
+      if (sort === "artist") return (a.artist || a.title).localeCompare(b.artist || b.title);
+      return a.bpm - b.bpm;
+    });
   }
 
-  function button(label, name, action) {
-    var b = document.createElement("button");
+  function make(tag, className, text) {
+    var el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text) el.textContent = text;
+    return el;
+  }
+
+  var ICONS = {
+    Edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+    Delete: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"
+  };
+
+  function iconButton(label, name, action) {
+    var b = make("button");
     b.type = "button";
-    b.textContent = label;
     b.setAttribute("aria-label", label + " " + name);
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONS[label] + '"/></svg>';
     b.addEventListener("click", action);
     return b;
   }
 
+  function row(r) {
+    var name = [r.artist, r.title].filter(Boolean).join(" – ");
+    var li = make("li");
+    var disc = make("span", "disc");
+    disc.style.setProperty("--label", "hsl(" + ((r.bpm * 6) % 360) + " 65% 55%)");
+    var label = make("span", "record", r.title || r.artist);
+    if (r.title && r.artist) label.append(make("small", "", r.artist));
+    var bpm = make("span", "record-bpm", r.bpm.toFixed(1));
+    if (mixing) bpm.append(make("small", "", signed(pitchToMatch(r) * 100)));
+    li.append(disc, label, bpm,
+      iconButton("Edit", name, function () { openPanel(r); }),
+      iconButton("Delete", name, function () {
+        removed = r;
+        records = records.filter(function (x) { return x !== r; });
+        persist();
+        notify("Deleted " + name + ".", true);
+        renderList();
+      }));
+    return li;
+  }
+
   function renderList() {
+    if (mixing && !isLocked()) mixing = false;
     var shown = visibleRecords();
-    els.list.replaceChildren.apply(els.list, shown.map(function (r) {
-      var name = [r.artist, r.title].filter(Boolean).join(" – ");
-      var li = document.createElement("li");
-      var bpm = document.createElement("strong");
-      bpm.textContent = r.bpm.toFixed(1);
-      var label = document.createElement("span");
-      label.className = "record-name";
-      label.textContent = r.title || r.artist;
-      if (r.title && r.artist) {
-        var artist = document.createElement("small");
-        artist.textContent = r.artist;
-        label.append(artist);
+    var grouped = !mixing && els.sort.value === "bpm";
+    var parts = [];
+    var current = null;
+    var ul = null;
+    shown.forEach(function (r) {
+      var decade = grouped ? Math.floor(r.bpm / 10) * 10 : mixing ? "mix" : "all";
+      if (decade !== current) {
+        current = decade;
+        if (grouped) parts.push(make("h2", "", decade + " to " + (decade + 9) + " BPM"));
+        if (mixing) parts.push(make("h2", "", "Closest first, with the pitch each one needs"));
+        ul = make("ul");
+        parts.push(ul);
       }
-      li.append(bpm, label,
-        button("Edit", name, function () {
-          editing = r.id;
-          held = null;
-          els.artist.value = r.artist;
-          els.title.value = r.title;
-          els.recordBpm.value = r.bpm.toFixed(1);
-          els.recordBpm.required = true;
-          els.bpmField.hidden = els.cancel.hidden = false;
-          renderSaveButton();
-          els.artist.focus();
-        }),
-        button("Delete", name, function () {
-          removed = r;
-          records = records.filter(function (x) { return x !== r; });
-          if (editing === r.id) endEdit();
-          persist();
-          notify("Deleted " + name + ".", true);
-          renderList();
-        }));
-      return li;
-    }));
+      ul.append(row(r));
+    });
+    els.list.replaceChildren.apply(els.list, parts);
     els.count.textContent = records.length === 1 ? "1 record" : records.length + " records";
     els.empty.hidden = shown.length > 0;
-    els.empty.textContent = records.length
-      ? "No records match that search."
-      : "Nothing saved yet. Records you save are listed here by BPM.";
+    els.empty.textContent = !records.length
+      ? "Your crate is empty. Play a record, then press Save to crate."
+      : mixing ? "Nothing in your crate is within 6% of this BPM."
+      : "No records match that search.";
     els.csv.disabled = !records.length;
+    renderMixButton();
   }
 
   els.undo.addEventListener("click", function () {
@@ -415,6 +495,8 @@
       if (/^[=+\-@]/.test(text)) text = "'" + text; // stop spreadsheets running it
       return '"' + text.replace(/"/g, '""') + '"';
     };
+    mixing = false;
+    renderList();
     var rows = [["Artist", "Title", "BPM", "Added"]].concat(
       visibleRecords().map(function (r) {
         return [r.artist, r.title, r.bpm.toFixed(1), r.added.slice(0, 10)];
@@ -497,13 +579,17 @@
     renderList();
   }
 
-  els.importButton.addEventListener("click", function () { els.importFile.click(); });
+  els.import.addEventListener("click", function () { els.importFile.click(); });
   els.importFile.addEventListener("change", function () {
     var file = els.importFile.files[0];
     if (!file) return;
     file.text().then(importRecords, function () {
       notify("That file could not be read. Try again.");
     }).then(function () { els.importFile.value = ""; });
+  });
+
+  window.addEventListener("pagehide", function () {
+    if (session) stop();
   });
 
   records = load();
